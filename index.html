@@ -1,0 +1,1460 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>지하철 칸별 혼잡도 안내 서비스</title>
+  <!-- Noto Sans KR & Outfit Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;700;900&family=Outfit:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+  
+  <style>
+    /* CSS Reset & Variables */
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+      font-family: 'Outfit', 'Noto Sans KR', sans-serif;
+    }
+
+    :root {
+      /* 서울 지하철 블루 계열 기본 배경 테마 */
+      --bg-dark: #0f172a;
+      --bg-darker: #090d16;
+      --card-bg: rgba(30, 41, 59, 0.45);
+      --card-border: rgba(255, 255, 255, 0.08);
+      --text-primary: #f8fafc;
+      --text-secondary: #94a3b8;
+      
+      /* 기본 노선 컬러 (2호선 초록으로 시작) */
+      --line-color: #00A84D;
+      --line-color-glow: rgba(0, 168, 45, 0.25);
+      
+      /* 혼잡도 색상 규격 */
+      --status-smooth: #10B981; /* 여유 */
+      --status-normal: #F59E0B; /* 보통 */
+      --status-congest: #EF4444; /* 혼잡 */
+      
+      --transition-speed: 0.3s;
+    }
+
+    body {
+      background: linear-gradient(135deg, var(--bg-darker) 0%, var(--bg-dark) 100%);
+      color: var(--text-primary);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow-x: hidden;
+      position: relative;
+    }
+
+    /* 배경 장식용 지하철 노선 오버레이 효과 */
+    body::before {
+      content: '';
+      position: absolute;
+      top: -10%;
+      left: -10%;
+      width: 50%;
+      height: 50%;
+      background: radial-gradient(circle, var(--line-color-glow) 0%, transparent 70%);
+      pointer-events: none;
+      z-index: 0;
+      transition: background var(--transition-speed) ease;
+    }
+
+    /* Container */
+    .container {
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 1.5rem;
+      width: 100%;
+      z-index: 1;
+      position: relative;
+    }
+
+    /* Header */
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 1rem 0 2rem 0;
+      border-bottom: 1px solid var(--card-border);
+      margin-bottom: 2rem;
+    }
+
+    .logo-container {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+    }
+
+    .logo-icon {
+      font-size: 2.2rem;
+      animation: bounce 2s infinite alternate;
+      display: inline-block;
+    }
+
+    .logo-text h1 {
+      font-size: 1.6rem;
+      font-weight: 800;
+      background: linear-gradient(to right, #3b82f6, #60a5fa);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      letter-spacing: -0.05em;
+    }
+
+    .logo-text p {
+      font-size: 0.85rem;
+      color: var(--text-secondary);
+      margin-top: 0.1rem;
+    }
+
+    .live-badge {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      background: rgba(59, 130, 246, 0.15);
+      border: 1px solid rgba(59, 130, 246, 0.3);
+      padding: 0.4rem 0.8rem;
+      border-radius: 9999px;
+      font-size: 0.8rem;
+      font-weight: 500;
+      color: #93c5fd;
+    }
+
+    .live-dot {
+      width: 8px;
+      height: 8px;
+      background-color: #ef4444;
+      border-radius: 50%;
+      animation: pulse 1.5s infinite;
+    }
+
+    /* Dashboard Layout Grid */
+    .dashboard-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 1.5rem;
+    }
+
+    @media (min-width: 1024px) {
+      .dashboard-grid {
+        grid-template-columns: 350px 1fr;
+      }
+    }
+
+    /* Card UI & Shadow */
+    .card {
+      background: var(--card-bg);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid var(--card-border);
+      border-radius: 16px;
+      padding: 1.5rem;
+      box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.5);
+      transition: transform 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .card:hover {
+      box-shadow: 0 15px 35px -5px rgba(0, 0, 0, 0.6);
+    }
+
+    .card-title {
+      font-size: 1.15rem;
+      font-weight: 700;
+      margin-bottom: 1.25rem;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      border-left: 4px solid var(--line-color);
+      padding-left: 0.75rem;
+      transition: border-color var(--transition-speed) ease;
+    }
+
+    /* Inputs & Form styling */
+    .form-group {
+      margin-bottom: 1.2rem;
+    }
+
+    .form-group:last-child {
+      margin-bottom: 0;
+    }
+
+    label {
+      display: block;
+      font-size: 0.85rem;
+      font-weight: 500;
+      color: var(--text-secondary);
+      margin-bottom: 0.5rem;
+    }
+
+    select, input {
+      width: 100%;
+      background: rgba(15, 23, 42, 0.6);
+      border: 1px solid var(--card-border);
+      border-radius: 10px;
+      padding: 0.8rem 1rem;
+      color: var(--text-primary);
+      font-size: 0.95rem;
+      outline: none;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+
+    select:focus, input:focus {
+      border-color: var(--line-color);
+      box-shadow: 0 0 0 3px var(--line-color-glow);
+    }
+
+    select option {
+      background-color: var(--bg-darker);
+      color: var(--text-primary);
+    }
+
+    /* Search Button */
+    .btn-search {
+      width: 100%;
+      background: linear-gradient(135deg, var(--line-color) 0%, rgba(255, 255, 255, 0.1) 150%);
+      color: white;
+      border: none;
+      border-radius: 10px;
+      padding: 1rem;
+      font-size: 1rem;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.5rem;
+      box-shadow: 0 4px 12px var(--line-color-glow);
+      transition: all 0.2s ease;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .btn-search::after {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: -100%;
+      width: 100%;
+      height: 100%;
+      background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.2), transparent);
+      transition: 0.5s;
+    }
+
+    .btn-search:hover::after {
+      left: 100%;
+    }
+
+    .btn-search:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 6px 20px var(--line-color-glow);
+      filter: brightness(1.1);
+    }
+
+    .btn-search:active {
+      transform: translateY(0);
+    }
+
+    /* Main Dashboard Cards (Right Side) */
+    .main-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 1.5rem;
+    }
+
+    /* Stats Info Card (Summary) */
+    .summary-card {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 1rem;
+    }
+
+    @media (min-width: 640px) {
+      .summary-card {
+        grid-template-columns: repeat(3, 1fr);
+      }
+    }
+
+    .stat-box {
+      background: rgba(15, 23, 42, 0.3);
+      border: 1px solid var(--card-border);
+      border-radius: 12px;
+      padding: 1rem 1.25rem;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      position: relative;
+    }
+
+    .stat-label {
+      font-size: 0.8rem;
+      color: var(--text-secondary);
+      margin-bottom: 0.25rem;
+    }
+
+    .stat-value {
+      font-size: 1.4rem;
+      font-weight: 800;
+      color: var(--text-primary);
+    }
+
+    .stat-badge {
+      position: absolute;
+      top: 10px;
+      right: 12px;
+      font-size: 0.75rem;
+      padding: 0.2rem 0.5rem;
+      border-radius: 6px;
+      font-weight: bold;
+    }
+
+    /* Visual Subway Track Card */
+    .subway-map-visual {
+      background: rgba(15, 23, 42, 0.4);
+      border: 1px solid var(--card-border);
+      border-radius: 12px;
+      padding: 1.2rem;
+      margin-bottom: 1.5rem;
+      overflow: hidden;
+      position: relative;
+    }
+
+    .route-visual-line {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      position: relative;
+      padding: 1.5rem 0.5rem;
+    }
+
+    .route-visual-line::before {
+      content: '';
+      position: absolute;
+      top: 50%;
+      left: 10%;
+      right: 10%;
+      height: 4px;
+      background-color: var(--line-color);
+      box-shadow: 0 0 10px var(--line-color-glow);
+      z-index: 0;
+      transition: background-color var(--transition-speed) ease;
+    }
+
+    .route-station {
+      z-index: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.5rem;
+      width: 80px;
+      text-align: center;
+    }
+
+    .station-node {
+      width: 14px;
+      height: 14px;
+      background-color: #0f172a;
+      border: 3px solid var(--line-color);
+      border-radius: 50%;
+      box-shadow: 0 0 0 4px rgba(15, 23, 42, 0.8);
+      transition: border-color var(--transition-speed) ease;
+    }
+
+    .station-name {
+      font-size: 0.8rem;
+      font-weight: bold;
+      color: var(--text-primary);
+      text-shadow: 0 2px 4px rgba(0,0,0,0.8);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 90px;
+    }
+
+    /* Visual Train Layout Grid */
+    .train-container {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 1rem;
+      margin-top: 1rem;
+    }
+
+    @media (min-width: 768px) {
+      .train-container {
+        grid-template-columns: repeat(5, 1fr);
+      }
+    }
+
+    @media (min-width: 1200px) {
+      .train-container {
+        grid-template-columns: repeat(10, 1fr);
+      }
+    }
+
+    .car-card {
+      background: rgba(15, 23, 42, 0.4);
+      border: 1.5px solid var(--card-border);
+      border-radius: 12px;
+      padding: 1rem;
+      text-align: center;
+      position: relative;
+      cursor: pointer;
+      transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      min-height: 160px;
+    }
+
+    .car-card::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border-radius: 10px;
+      padding: 1.5px;
+      background: linear-gradient(135deg, transparent, transparent);
+      -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+      -webkit-mask-composite: xor;
+      mask-composite: exclude;
+      pointer-events: none;
+      transition: all 0.3s;
+    }
+
+    .car-card:hover {
+      transform: translateY(-6px) scale(1.03);
+      border-color: rgba(255, 255, 255, 0.2);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+      background: rgba(15, 23, 42, 0.6);
+    }
+
+    .car-card.selected {
+      border-color: var(--line-color);
+      box-shadow: 0 0 15px var(--line-color-glow);
+      background: rgba(30, 41, 59, 0.6);
+    }
+
+    .car-card.best-car {
+      border-color: #f59e0b;
+      box-shadow: 0 0 20px rgba(245, 158, 11, 0.35);
+      background: rgba(245, 158, 11, 0.05);
+      animation: glowPulse 2s infinite alternate;
+    }
+
+    .best-badge {
+      position: absolute;
+      top: -15px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+      color: #000;
+      padding: 0.15rem 0.5rem;
+      border-radius: 9999px;
+      font-size: 0.7rem;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      gap: 0.2rem;
+      box-shadow: 0 4px 10px rgba(245, 158, 11, 0.4);
+      white-space: nowrap;
+      z-index: 10;
+    }
+
+    .car-number {
+      font-size: 0.8rem;
+      color: var(--text-secondary);
+      font-weight: bold;
+    }
+
+    .car-percentage {
+      font-size: 1.6rem;
+      font-weight: 800;
+      margin: 0.3rem 0;
+      font-family: 'Outfit', sans-serif;
+    }
+
+    /* Congestion labels & dynamic colors */
+    .status-badge {
+      display: inline-block;
+      padding: 0.2rem 0.5rem;
+      border-radius: 6px;
+      font-size: 0.75rem;
+      font-weight: bold;
+      margin-bottom: 0.75rem;
+      text-align: center;
+    }
+
+    .status-smooth {
+      background: rgba(16, 185, 129, 0.15);
+      color: var(--status-smooth);
+      border: 1px solid rgba(16, 185, 129, 0.3);
+    }
+    
+    .status-normal {
+      background: rgba(245, 158, 11, 0.15);
+      color: var(--status-normal);
+      border: 1px solid rgba(245, 158, 11, 0.3);
+    }
+    
+    .status-congest {
+      background: rgba(239, 68, 68, 0.15);
+      color: var(--status-congest);
+      border: 1px solid rgba(239, 68, 68, 0.3);
+    }
+
+    /* Progress bar styling */
+    .progress-track {
+      width: 100%;
+      height: 8px;
+      background: rgba(255, 255, 255, 0.1);
+      border-radius: 9999px;
+      overflow: hidden;
+      margin-top: auto;
+    }
+
+    .progress-fill {
+      height: 100%;
+      border-radius: 9999px;
+      transition: width 1s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    /* Reporting Section */
+    .report-panel {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 1.5rem;
+    }
+
+    @media (min-width: 1024px) {
+      .report-panel {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .report-options {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 0.5rem;
+      margin-bottom: 1rem;
+    }
+
+    .report-btn {
+      border: 1px solid var(--card-border);
+      background: rgba(15, 23, 42, 0.3);
+      padding: 0.75rem;
+      border-radius: 8px;
+      color: var(--text-secondary);
+      font-size: 0.85rem;
+      font-weight: bold;
+      cursor: pointer;
+      transition: all 0.2s;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.25rem;
+    }
+
+    .report-btn:hover {
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--text-primary);
+    }
+
+    .report-btn.active[data-level="smooth"] {
+      background: rgba(16, 185, 129, 0.15);
+      color: var(--status-smooth);
+      border-color: var(--status-smooth);
+      box-shadow: 0 0 10px rgba(16, 185, 129, 0.2);
+    }
+
+    .report-btn.active[data-level="normal"] {
+      background: rgba(245, 158, 11, 0.15);
+      color: var(--status-normal);
+      border-color: var(--status-normal);
+      box-shadow: 0 0 10px rgba(245, 158, 11, 0.2);
+    }
+
+    .report-btn.active[data-level="congest"] {
+      background: rgba(239, 68, 68, 0.15);
+      color: var(--status-congest);
+      border-color: var(--status-congest);
+      box-shadow: 0 0 10px rgba(239, 68, 68, 0.2);
+    }
+
+    .btn-submit {
+      width: 100%;
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--text-primary);
+      border: 1px solid var(--card-border);
+      border-radius: 10px;
+      padding: 0.8rem;
+      font-size: 0.95rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .btn-submit:hover {
+      background: var(--text-primary);
+      color: var(--bg-darker);
+    }
+
+    /* Live Feed Timeline (Timeline UI) */
+    .timeline-container {
+      margin-top: 1rem;
+      max-height: 250px;
+      overflow-y: auto;
+      padding-right: 0.5rem;
+    }
+
+    /* Custom scrollbar */
+    .timeline-container::-webkit-scrollbar {
+      width: 6px;
+    }
+
+    .timeline-container::-webkit-scrollbar-track {
+      background: transparent;
+    }
+
+    .timeline-container::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.1);
+      border-radius: 9999px;
+    }
+
+    .timeline-container::-webkit-scrollbar-thumb:hover {
+      background: rgba(255, 255, 255, 0.25);
+    }
+
+    .timeline-item {
+      position: relative;
+      padding-left: 1.5rem;
+      padding-bottom: 1.2rem;
+      border-left: 2px solid rgba(255, 255, 255, 0.1);
+      animation: fadeIn 0.4s ease-out forwards;
+    }
+
+    .timeline-item:last-child {
+      padding-bottom: 0;
+      border-left-color: transparent;
+    }
+
+    .timeline-item::before {
+      content: '';
+      position: absolute;
+      left: -6px;
+      top: 4px;
+      width: 10px;
+      height: 10px;
+      background-color: var(--timeline-dot-color, var(--text-secondary));
+      border-radius: 50%;
+      border: 2px solid var(--bg-dark);
+      z-index: 1;
+    }
+
+    .timeline-content {
+      background: rgba(15, 23, 42, 0.25);
+      border: 1px solid var(--card-border);
+      border-radius: 8px;
+      padding: 0.6rem 0.8rem;
+    }
+
+    .timeline-header {
+      display: flex;
+      justify-content: space-between;
+      margin-bottom: 0.25rem;
+    }
+
+    .timeline-station {
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .timeline-time {
+      font-size: 0.7rem;
+      color: var(--text-secondary);
+    }
+
+    .timeline-body {
+      font-size: 0.8rem;
+      line-height: 1.4;
+    }
+
+    .timeline-comment {
+      margin-top: 0.25rem;
+      color: var(--text-secondary);
+      font-style: italic;
+    }
+
+    /* Toast Notification System */
+    .toast-container {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      z-index: 9999;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .toast {
+      background: rgba(15, 23, 42, 0.9);
+      border: 1.5px solid var(--line-color);
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.5), 0 0 10px var(--line-color-glow);
+      color: var(--text-primary);
+      padding: 0.9rem 1.4rem;
+      border-radius: 10px;
+      font-size: 0.9rem;
+      font-weight: 500;
+      backdrop-filter: blur(10px);
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      min-width: 250px;
+      max-width: 350px;
+      transform: translateY(50px);
+      opacity: 0;
+      animation: slideIn 0.3s forwards, slideOut 0.3s 2.7s forwards;
+    }
+
+    /* Footer styling */
+    footer {
+      margin-top: auto;
+      text-align: center;
+      padding: 2rem 0;
+      font-size: 0.75rem;
+      color: var(--text-secondary);
+      border-top: 1px solid var(--card-border);
+    }
+
+    /* Keyframes Animations */
+    @keyframes pulse {
+      0% {
+        transform: scale(0.9);
+        box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7);
+      }
+      70% {
+        transform: scale(1.1);
+        box-shadow: 0 0 0 8px rgba(239, 68, 68, 0);
+      }
+      100% {
+        transform: scale(0.9);
+        box-shadow: 0 0 0 0 rgba(239, 68, 68, 0);
+      }
+    }
+
+    @keyframes bounce {
+      0% { transform: translateY(0) rotate(0); }
+      50% { transform: translateY(-4px) rotate(1deg); }
+      100% { transform: translateY(0) rotate(0); }
+    }
+
+    @keyframes glowPulse {
+      0% {
+        box-shadow: 0 0 15px rgba(245, 158, 11, 0.2);
+        border-color: rgba(245, 158, 11, 0.6);
+      }
+      100% {
+        box-shadow: 0 0 25px rgba(245, 158, 11, 0.5);
+        border-color: rgba(245, 158, 11, 1);
+      }
+    }
+
+    @keyframes fadeIn {
+      from {
+        opacity: 0;
+        transform: translateY(10px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    @keyframes slideIn {
+      to {
+        transform: translateY(0);
+        opacity: 1;
+      }
+    }
+
+    @keyframes slideOut {
+      to {
+        transform: translateY(-20px);
+        opacity: 0;
+      }
+    }
+
+    /* Custom Layout Utilities */
+    .flex-row-center {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="container">
+    
+    <!-- Top Header -->
+    <header>
+      <div class="logo-container">
+        <span class="logo-icon">🚇</span>
+        <div class="logo-text">
+          <h1>METROFLOW</h1>
+          <p>지하철 칸별 실시간 혼잡도 대시보드</p>
+        </div>
+      </div>
+      <div class="live-badge">
+        <span class="live-dot"></span>
+        <span>MOCK API 연동 중</span>
+      </div>
+    </header>
+
+    <!-- Main Dashboard Grid -->
+    <div class="dashboard-grid">
+      
+      <!-- Left Panel: Forms -->
+      <div style="display: flex; flex-direction: column; gap: 1.5rem;">
+        
+        <!-- Search Configuration Card -->
+        <div class="card">
+          <div class="card-title" id="search-title-bar">혼잡도 실시간 조회</div>
+          
+          <div class="form-group">
+            <label for="subway-line">노선 선택</label>
+            <select id="subway-line">
+              <option value="2">2호선 (순환선)</option>
+              <option value="1">1호선</option>
+              <option value="3">3호선</option>
+              <option value="4">4호선</option>
+              <option value="9">9호선</option>
+            </select>
+          </div>
+          
+          <div class="form-group" style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem;">
+            <div>
+              <label for="start-station">출발역</label>
+              <select id="start-station"></select>
+            </div>
+            <div>
+              <label for="end-station">도착역</label>
+              <select id="end-station"></select>
+            </div>
+          </div>
+          
+          <div class="form-group">
+            <label for="time-slot">시간대 선택</label>
+            <select id="time-slot">
+              <option value="now">현재 실시간 시간</option>
+              <option value="rush_morning">출근 시간대 (08:00 - 09:00)</option>
+              <option value="rush_evening">퇴근 시간대 (18:00 - 19:00)</option>
+              <option value="midday">낮 유휴 시간대 (13:00 - 15:00)</option>
+            </select>
+          </div>
+          
+          <button class="btn-search" id="btn-search" style="margin-top: 0.5rem;">
+            <span>혼잡도 조회하기</span>
+            <span style="font-size: 1.1rem;">🔍</span>
+          </button>
+        </div>
+
+        <!-- Reporting Card -->
+        <div class="card">
+          <div class="card-title" id="report-title-bar">혼잡도 실시간 제보</div>
+          
+          <div class="form-group">
+            <label for="report-car">호차 선택</label>
+            <select id="report-car">
+              <option value="1">1호차</option>
+              <option value="2">2호차</option>
+              <option value="3">3호차</option>
+              <option value="4">4호차</option>
+              <option value="5">5호차</option>
+              <option value="6">6호차</option>
+              <option value="7">7호차</option>
+              <option value="8">8호차</option>
+              <option value="9">9호차</option>
+              <option value="10">10호차</option>
+            </select>
+          </div>
+          
+          <div class="form-group">
+            <label>혼잡 상태</label>
+            <div class="report-options">
+              <button type="button" class="report-btn active" data-level="smooth">
+                <span style="font-size: 1.2rem;">🟢</span>
+                <span>여유</span>
+              </button>
+              <button type="button" class="report-btn" data-level="normal">
+                <span style="font-size: 1.2rem;">🟡</span>
+                <span>보통</span>
+              </button>
+              <button type="button" class="report-btn" data-level="congest">
+                <span style="font-size: 1.2rem;">🔴</span>
+                <span>혼잡</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="report-comment">특이 사항 (선택)</label>
+            <input type="text" id="report-comment" placeholder="예: 약냉방칸, 임산부 배려석 한가함 등" maxlength="30">
+          </div>
+          
+          <button class="btn-submit" id="btn-submit">제보하기 📢</button>
+        </div>
+
+      </div>
+
+      <!-- Right Panel: Dashboard Metrics & Train Visualization -->
+      <div class="main-panel">
+        
+        <!-- Summary Stats Section -->
+        <div class="summary-card">
+          
+          <!-- Route segment info -->
+          <div class="stat-box" style="grid-column: span 1;">
+            <div class="stat-badge" id="route-line-badge" style="background-color: var(--line-color); color: white;">2호선</div>
+            <div class="stat-label">선택 구간</div>
+            <div class="stat-value" id="route-segment-text" style="font-size: 1.15rem; margin-top: 0.35rem; line-height: 1.3;">
+              신도림 ➔ 강남
+            </div>
+          </div>
+          
+          <!-- Average congestion -->
+          <div class="stat-box">
+            <div class="stat-label">평균 혼잡도</div>
+            <div class="stat-value" id="avg-congestion-text">54%</div>
+            <div class="stat-badge" id="avg-status-badge" style="background: rgba(245, 158, 11, 0.15); color: var(--status-normal); border: 1px solid rgba(245, 158, 11, 0.3);">보통</div>
+          </div>
+          
+          <!-- Recommendation car -->
+          <div class="stat-box" style="border-color: rgba(245, 158, 11, 0.3);">
+            <span class="stat-badge" style="background: rgba(245, 158, 11, 0.15); color: #f59e0b; border: 1px solid rgba(245, 158, 11, 0.3);">최적 추천</span>
+            <div class="stat-label">가장 여유로운 칸</div>
+            <div class="stat-value" id="recommended-car-text" style="color: #f59e0b; display: flex; align-items: center; gap: 0.3rem;">
+              👑 1호차 <span style="font-size: 0.9rem; font-weight: normal; color: var(--text-secondary);">(24%)</span>
+            </div>
+          </div>
+
+        </div>
+
+        <!-- Subway Station Visual Map Track -->
+        <div class="subway-map-visual">
+          <div class="route-visual-line">
+            <div class="route-station">
+              <span class="station-name" id="start-station-display">신도림</span>
+              <div class="station-node"></div>
+              <span style="font-size: 0.65rem; color: var(--text-secondary);">출발</span>
+            </div>
+            
+            <!-- Animated subway train going along the path -->
+            <div id="subway-moving-train" style="position: absolute; top: 40%; left: 45%; font-size: 1.2rem; transform: translateY(-50%); animation: bounce 1.5s infinite alternate; transition: left 1s ease-in-out;">🚇</div>
+            
+            <div class="route-station">
+              <span class="station-name" id="end-station-display">강남</span>
+              <div class="station-node"></div>
+              <span style="font-size: 0.65rem; color: var(--text-secondary);">도착</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Train Visualization Card -->
+        <div class="card" style="flex: 1;">
+          <div class="flex-row-center" style="margin-bottom: 1rem;">
+            <div class="card-title" style="margin-bottom: 0;">칸별 혼잡도 분석 (10량 열차 기준)</div>
+            <span style="font-size: 0.75rem; color: var(--text-secondary);">💡 호차를 클릭하면 해당 호차가 제보 폼에 지정됩니다.</span>
+          </div>
+
+          <!-- The train cars layout grid -->
+          <div class="train-container" id="train-visualizer">
+            <!-- Dynamically populated via JS -->
+          </div>
+          
+          <!-- Color legend -->
+          <div style="display: flex; gap: 1rem; justify-content: flex-end; margin-top: 1.5rem; font-size: 0.75rem; color: var(--text-secondary);">
+            <div style="display: flex; align-items: center; gap: 0.25rem;">
+              <span style="width: 10px; height: 10px; background-color: var(--status-smooth); border-radius: 3px; display: inline-block;"></span>
+              <span>여유 (35% 이하)</span>
+            </div>
+            <div style="display: flex; align-items: center; gap: 0.25rem;">
+              <span style="width: 10px; height: 10px; background-color: var(--status-normal); border-radius: 3px; display: inline-block;"></span>
+              <span>보통 (36% ~ 70%)</span>
+            </div>
+            <div style="display: flex; align-items: center; gap: 0.25rem;">
+              <span style="width: 10px; height: 10px; background-color: var(--status-congest); border-radius: 3px; display: inline-block;"></span>
+              <span>혼잡 (71% 이상)</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bottom section: Live Reports Feed -->
+        <div class="card">
+          <div class="card-title" id="timeline-title-bar">실시간 제보 내역</div>
+          <div class="timeline-container" id="timeline-feed">
+            <!-- Timeline items dynamically generated -->
+          </div>
+        </div>
+
+      </div>
+
+    </div>
+
+    <!-- Page Footer -->
+    <footer>
+      <p>© 2026 METROFLOW. Seoul Subway Congestion Simulator. Designed for premium coding experience.</p>
+    </footer>
+
+  </div>
+
+  <!-- Toast Notification Hub -->
+  <div class="toast-container" id="toast-hub"></div>
+
+  <!-- Javascript Logic -->
+  <script>
+    // 1. Subway Stations & Lines Database
+    const subwayData = {
+      "2": {
+        name: "2호선",
+        color: "#00A84D",
+        stations: ["신도림", "대림", "구로디지털단지", "신림", "서울대입구", "사당", "교대", "강남", "역삼", "선릉", "삼성", "종합운동장", "잠실", "성수", "건대입구", "왕십리", "동대문역사문화공원", "을지로3가", "시청", "홍대입구", "합정", "당산"]
+      },
+      "1": {
+        name: "1호선",
+        color: "#0052A4",
+        stations: ["서울역", "시청", "종각", "종로3가", "종로5가", "동대문", "신설동", "제기동", "청량리"]
+      },
+      "3": {
+        name: "3호선",
+        color: "#EF7C1C",
+        stations: ["대화", "연신내", "불광", "경복궁", "안국", "종로3가", "을지로3가", "충무로", "약수", "압구정", "신사", "고속터미널", "교대", "양재", "도곡", "수서", "가락시장", "오금"]
+      },
+      "4": {
+        name: "4호선",
+        color: "#00A5DE",
+        stations: ["당고개", "노원", "창동", "쌍문", "수유", "미아사거리", "혜화", "동대문", "동대문역사문화공원", "충무로", "명동", "서울역", "삼각지", "이촌", "동작", "사당"]
+      },
+      "9": {
+        name: "9호선",
+        color: "#BDB092",
+        stations: ["김포공항", "마곡나루", "가양", "염창", "당산", "여의도", "노량진", "동작", "고속터미널", "신논현", "선정릉", "봉은사", "종합운동장", "석촌", "올림픽공원", "중앙보훈병원"]
+      }
+    };
+
+    // Global application state
+    const state = {
+      selectedLine: "2",
+      startStation: "신도림",
+      endStation: "강남",
+      timeSlot: "now",
+      carCongestions: [], // 10 elements for 10 cars (percentages)
+      selectedReportCar: "1",
+      selectedReportLevel: "smooth"
+    };
+
+    // Prepopulate initial timeline reports for realistic look
+    const initialReports = [
+      { station: "강남역", line: "2호선", car: 4, level: "congest", time: "3분 전", comment: "계단 앞이라 사람들 진짜 많이 타요." },
+      { station: "신도림역", line: "2호선", car: 1, level: "smooth", time: "8분 전", comment: "1호차 맨 앞 좌석 널널합니다." },
+      { station: "고속터미널역", line: "3호선", car: 8, level: "normal", time: "15분 전", comment: "보통 수준이고 에어컨이 약해요." },
+      { station: "여의도역", line: "9호선", car: 6, level: "congest", time: "22분 전", comment: "9호선 급행은 언제나 미어터집니다..." }
+    ];
+
+    // DOM Elements
+    const lineSelect = document.getElementById("subway-line");
+    const startSelect = document.getElementById("start-station");
+    const endSelect = document.getElementById("end-station");
+    const timeSelect = document.getElementById("time-slot");
+    const searchBtn = document.getElementById("btn-search");
+    const trainVisualizer = document.getElementById("train-visualizer");
+    const routeSegmentText = document.getElementById("route-segment-text");
+    const routeLineBadge = document.getElementById("route-line-badge");
+    const avgCongestionText = document.getElementById("avg-congestion-text");
+    const avgStatusBadge = document.getElementById("avg-status-badge");
+    const recommendedCarText = document.getElementById("recommended-car-text");
+    const timelineFeed = document.getElementById("timeline-feed");
+    const toastHub = document.getElementById("toast-hub");
+    
+    const startStationDisplay = document.getElementById("start-station-display");
+    const endStationDisplay = document.getElementById("end-station-display");
+    const movingTrain = document.getElementById("subway-moving-train");
+
+    const reportCarSelect = document.getElementById("report-car");
+    const reportLevelBtns = document.querySelectorAll(".report-options .report-btn");
+    const reportCommentInput = document.getElementById("report-comment");
+    const submitBtn = document.getElementById("btn-submit");
+
+    // Initialize Station Dropdowns
+    function populateStations(lineKey) {
+      const stations = subwayData[lineKey].stations;
+      
+      startSelect.innerHTML = "";
+      endSelect.innerHTML = "";
+      
+      stations.forEach((station, index) => {
+        const startOpt = document.createElement("option");
+        startOpt.value = station;
+        startOpt.textContent = station;
+        
+        const endOpt = document.createElement("option");
+        endOpt.value = station;
+        endOpt.textContent = station;
+        
+        startSelect.appendChild(startOpt);
+        endSelect.appendChild(endOpt);
+      });
+
+      // Default selections for start/end to be different
+      if (stations.length > 1) {
+        startSelect.selectedIndex = 0;
+        endSelect.selectedIndex = Math.min(7, stations.length - 1); // Select a different station by default
+      }
+    }
+
+    // Set UI Line Accent Colors Dynamically
+    function updateLineThemeColors(lineKey) {
+      const color = subwayData[lineKey].color;
+      document.documentElement.style.setProperty('--line-color', color);
+      
+      // Generate a subtle glow version for background radial radial gradients and box-shadows
+      const r = parseInt(color.slice(1, 3), 16);
+      const g = parseInt(color.slice(3, 5), 16);
+      const b = parseInt(color.slice(5, 7), 16);
+      document.documentElement.style.setProperty('--line-color-glow', `rgba(${r}, ${g}, ${b}, 0.25)`);
+      
+      // Update badge text
+      routeLineBadge.textContent = subwayData[lineKey].name;
+      routeLineBadge.style.backgroundColor = color;
+    }
+
+    // Deterministic random numbers based on a string seed (so selections yield persistent realistic metrics)
+    function seedRandom(seedStr) {
+      let hash = 0;
+      for (let i = 0; i < seedStr.length; i++) {
+        hash = seedStr.charCodeAt(i) + ((hash << 5) - hash);
+      }
+      return function() {
+        const x = Math.sin(hash++) * 10000;
+        return x - Math.floor(x);
+      };
+    }
+
+    // Get time offset multiplier for realistic rush/off-peak congestion
+    function getTimeCongestionMetrics(timeSlotVal) {
+      let hour = new Date().getHours();
+      
+      if (timeSlotVal === "rush_morning") {
+        return { baseMin: 65, baseMax: 95, distribution: "rush" };
+      } else if (timeSlotVal === "rush_evening") {
+        return { baseMin: 60, baseMax: 92, distribution: "rush" };
+      } else if (timeSlotVal === "midday") {
+        return { baseMin: 15, baseMax: 45, distribution: "empty" };
+      } else {
+        // "now" option: calculate based on current clock
+        if ((hour >= 7 && hour <= 9) || (hour >= 17 && hour <= 19)) {
+          return { baseMin: 60, baseMax: 95, distribution: "rush" };
+        } else if (hour >= 22 || hour <= 5) {
+          return { baseMin: 5, baseMax: 25, distribution: "empty" };
+        } else {
+          return { baseMin: 25, baseMax: 60, distribution: "average" };
+        }
+      }
+    }
+
+    // Congestion generation engine
+    function calculateCongestion() {
+      const lineKey = lineSelect.value;
+      const start = startSelect.value;
+      const end = endSelect.value;
+      const timeSlot = timeSelect.value;
+
+      state.selectedLine = lineKey;
+      state.startStation = start;
+      state.endStation = end;
+      state.timeSlot = timeSlot;
+
+      // Update text details
+      routeSegmentText.innerHTML = `${start} ➔ ${end}`;
+      startStationDisplay.textContent = start;
+      endStationDisplay.textContent = end;
+      
+      // Animate subway train on track to mock a search animation
+      movingTrain.style.left = "10%";
+      setTimeout(() => {
+        movingTrain.style.left = "45%";
+      }, 500);
+
+      // Create a deterministic seed based on route parameters
+      const seed = seedRandom(`${lineKey}_${start}_${end}_${timeSlot}`);
+      const metrics = getTimeCongestionMetrics(timeSlot);
+
+      state.carCongestions = [];
+      
+      // Seoul Subway trains usually have certain cars that are near stairways or interchange passages.
+      // E.g., cars 3, 4, 7, 8 are usually the most packed during rush hours.
+      const hotCars = [3, 4, 7, 8]; 
+
+      for (let car = 1; car <= 10; car++) {
+        let percent = 0;
+        const rand = seed(); // 0 to 1
+
+        if (metrics.distribution === "rush") {
+          if (hotCars.includes(car)) {
+            // Highly congested
+            percent = Math.floor(rand * (100 - 80) + 80);
+          } else {
+            // Moderate to highly congested
+            percent = Math.floor(rand * (80 - 50) + 50);
+          }
+        } else if (metrics.distribution === "empty") {
+          // Mostly empty
+          percent = Math.floor(rand * (35 - 5) + 5);
+        } else {
+          // Average day
+          if (hotCars.includes(car)) {
+            percent = Math.floor(rand * (70 - 45) + 45);
+          } else {
+            percent = Math.floor(rand * (45 - 20) + 20);
+          }
+        }
+
+        state.carCongestions.push(percent);
+      }
+
+      renderDashboard();
+    }
+
+    // Get Congestion text level & corresponding CSS class
+    function getCongestionStatus(percent) {
+      if (percent <= 35) {
+        return { text: "여유", className: "status-smooth", color: "var(--status-smooth)" };
+      } else if (percent <= 70) {
+        return { text: "보통", className: "status-normal", color: "var(--status-normal)" };
+      } else {
+        return { text: "혼잡", className: "status-congest", color: "var(--status-congest)" };
+      }
+    }
+
+    // Render entire UI Dashboard
+    function renderDashboard() {
+      // 1. Calculate stats
+      const total = state.carCongestions.reduce((acc, val) => acc + val, 0);
+      const avg = Math.round((total / 10) * 10) / 10; // decimal average
+      
+      // Update average text
+      avgCongestionText.textContent = `${avg}%`;
+      const avgStatus = getCongestionStatus(Math.round(avg));
+      
+      avgStatusBadge.textContent = avgStatus.text;
+      avgStatusBadge.className = `stat-badge ${avgStatus.className}`;
+
+      // 2. Find recommended car (Minimum congestion)
+      let minCongestVal = 999;
+      let recommendedCarNum = 1;
+      
+      state.carCongestions.forEach((val, idx) => {
+        if (val < minCongestVal) {
+          minCongestVal = val;
+          recommendedCarNum = idx + 1;
+        }
+      });
+
+      recommendedCarText.innerHTML = `👑 ${recommendedCarNum}호차 <span style="font-size: 0.9rem; font-weight: normal; color: var(--text-secondary);">(${minCongestVal}%)</span>`;
+
+      // 3. Render Train Cars
+      trainVisualizer.innerHTML = "";
+      state.carCongestions.forEach((congestion, idx) => {
+        const carNum = idx + 1;
+        const isBest = (carNum === recommendedCarNum);
+        const status = getCongestionStatus(congestion);
+        
+        const carCard = document.createElement("div");
+        carCard.className = `car-card ${isBest ? 'best-car' : ''} ${state.selectedReportCar == carNum ? 'selected' : ''}`;
+        carCard.setAttribute("data-car", carNum);
+        
+        // Dynamic tooltip/detail text based on congestion
+        let tipText = "좌석 여유";
+        if (congestion > 35 && congestion <= 70) {
+          tipText = "입석 보통";
+        } else if (congestion > 70) {
+          tipText = "이동 통로 혼잡";
+        }
+
+        carCard.innerHTML = `
+          ${isBest ? `<span class="best-badge">👑 추천 (${minCongestVal}%)</span>` : ''}
+          <div class="car-number">${carNum}호차</div>
+          <div>
+            <div class="car-percentage">${congestion}%</div>
+            <span class="status-badge ${status.className}">${status.text}</span>
+          </div>
+          <div style="font-size: 0.65rem; color: var(--text-secondary); margin-bottom: 0.4rem;">${tipText}</div>
+          <div class="progress-track">
+            <div class="progress-fill" style="width: ${congestion}%; background-color: ${status.color};"></div>
+          </div>
+        `;
+
+        // Click event on cars to populate the report form
+        carCard.addEventListener("click", () => {
+          selectCarForReport(carNum);
+        });
+
+        trainVisualizer.appendChild(carCard);
+      });
+    }
+
+    // Select car for report
+    function selectCarForReport(carNumber) {
+      state.selectedReportCar = carNumber.toString();
+      reportCarSelect.value = carNumber.toString();
+      
+      // Update styling selection
+      const carCards = document.querySelectorAll(".car-card");
+      carCards.forEach((card, idx) => {
+        if (idx + 1 === carNumber) {
+          card.classList.add("selected");
+        } else {
+          card.classList.remove("selected");
+        }
+      });
+      
+      // Pop a small notification
+      showToast(`${carNumber}호차가 선택되었습니다. 하단에서 혼잡도를 제보해 주세요!`);
+    }
+
+    // Toast System
+    function showToast(message) {
+      const toast = document.createElement("div");
+      toast.className = "toast";
+      toast.innerHTML = `
+        <span style="font-size: 1.1rem;">🔔</span>
+        <span>${message}</span>
+      `;
+      
+      toastHub.appendChild(toast);
+      
+      // Remove toast after animation finishes
+      setTimeout(() => {
+        toast.remove();
+      }, 3000);
+    }
+
+    // Generate Timeline item
+    function addTimelineItem(station, line, car, level, time, comment) {
+      const item = document.createElement("div");
+      item.className = "timeline-item";
+      
+      let levelColor = "var(--status-smooth)";
+      let levelText = "🟢 여유";
+      if (level === "normal") {
+        levelColor = "var(--status-normal)";
+        levelText = "🟡 보통";
+      } else if (level === "congest") {
+        levelColor = "var(--status-congest)";
+        levelText = "🔴 혼잡";
+      }
+      
+      item.style.setProperty('--timeline-dot-color', levelColor);
+      
+      item.innerHTML = `
+        <div class="timeline-content">
+          <div class="timeline-header">
+            <span class="timeline-station">${station} (${line}) · ${car}호차</span>
+            <span class="timeline-time">${time}</span>
+          </div>
+          <div class="timeline-body">
+            <span>상태: <strong>${levelText}</strong></span>
+            ${comment ? `<div class="timeline-comment">"${comment}"</div>` : ''}
+          </div>
+        </div>
+      `;
+      
+      // Insert at the top of timeline
+      timelineFeed.insertBefore(item, timelineFeed.firstChild);
+    }
+
+    // Setup initial timeline items
+    function setupInitialTimeline() {
+      initialReports.forEach(rep => {
+        addTimelineItem(rep.station, rep.line, rep.car, rep.level, rep.time, rep.comment);
+      });
+    }
+
+    // Handle reporting level button click
+    reportLevelBtns.forEach(btn => {
+      btn.addEventListener("click", () => {
+        reportLevelBtns.forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        state.selectedReportLevel = btn.getAttribute("data-level");
+      });
+    });
+
+    // Event Listeners
+    lineSelect.addEventListener("change", (e) => {
+      const selected = e.target.value;
+      populateStations(selected);
+      updateLineThemeColors(selected);
+      calculateCongestion();
+    });
+
+    searchBtn.addEventListener("click", () => {
+      // Basic validation
+      if (startSelect.value === endSelect.value) {
+        showToast("❌ 출발역과 도착역은 서로 다른 역이어야 합니다.");
+        return;
+      }
+      calculateCongestion();
+      showToast("🚇 최신 지하철 혼잡도 정보를 불러왔습니다.");
+    });
+
+    reportCarSelect.addEventListener("change", (e) => {
+      state.selectedReportCar = e.target.value;
+      const carCards = document.querySelectorAll(".car-card");
+      carCards.forEach((card, idx) => {
+        if (idx + 1 == parseInt(e.target.value)) {
+          card.classList.add("selected");
+        } else {
+          card.classList.remove("selected");
+        }
+      });
+    });
+
+    // Handle Report Submission
+    submitBtn.addEventListener("click", () => {
+      const lineName = subwayData[state.selectedLine].name;
+      const station = startSelect.value + "역"; // simulate report near their boarding station
+      const carNum = parseInt(reportCarSelect.value);
+      const level = state.selectedReportLevel;
+      const comment = reportCommentInput.value.trim();
+
+      // Mock update to current visualization in real-time
+      let targetPercent = 20; // default for smooth
+      if (level === "normal") targetPercent = 55;
+      else if (level === "congest") targetPercent = 88;
+
+      // Update state for instant user feedback in train visualizer
+      state.carCongestions[carNum - 1] = targetPercent;
+      renderDashboard();
+
+      // Add to timeline
+      addTimelineItem(station, lineName, carNum, level, "방금 전", comment);
+
+      // Toast success
+      showToast(`📢 ${carNum}호차 혼잡도 제보가 정상 등록되었습니다!`);
+
+      // Reset comment
+      reportCommentInput.value = "";
+    });
+
+    // App Bootstrapper
+    window.addEventListener("DOMContentLoaded", () => {
+      // 1. Initial Populate
+      populateStations("2");
+      updateLineThemeColors("2");
+      calculateCongestion();
+      setupInitialTimeline();
+    });
+  </script>
+</body>
+</html>
